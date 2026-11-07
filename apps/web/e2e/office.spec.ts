@@ -21,7 +21,16 @@ for (const width of [360, 390, 430, 1440]) {
     await expect(page.locator(".pixel-station.is-working")).toHaveCount(0);
     await page.getByRole("button", { name: /Abrir detalhes de PESQUISADOR/ }).click();
     await expect(page.getByRole("heading", { name: "Pesquisa e fontes", exact: true })).toBeVisible();
-    await expect(page.getByText("Perfil Hermes ainda não provisionado.", { exact: true })).toBeVisible();
+    // The shared disposable DB can already contain a real local production.
+    // Assert persisted state instead of assuming this spec runs before the factory.
+    const workspace = await (await page.request.get("/api/control/workspace")).json();
+    const researcher = workspace.office.find((agent: { id: string }) => agent.id === "PESQUISADOR");
+    expect(researcher).toBeDefined();
+    await expect(page.getByText("Perfil Hermes ainda não provisionado.", { exact: true })).toHaveCount(researcher.enabled ? 0 : 1);
+    if (researcher.executor === "local") {
+      await expect(page.getByText("Executor autorizado: Processamento determinístico local, sem IA.", { exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Abrir produção", exact: true })).toBeVisible();
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
     await page.getByRole("heading", { name: "Um escritório. Sete especialidades." }).click();
